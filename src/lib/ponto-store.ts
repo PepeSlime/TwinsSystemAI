@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
+import { toast } from "sonner";
 
 export type PunchType = "entry_time" | "lunch_start" | "lunch_end" | "exit_time";
 export type JourneyStatus = "not_started" | "in_progress" | "lunch" | "finished" | "inconsistent";
@@ -70,7 +71,6 @@ export interface CalendarEvent {
 // Chaves de localStorage
 const ACTIVE_EMP_KEY = "r6sm.ponto.active_employee_id";
 const BACKUP_ENTRIES_KEY = "r6sm.ponto.entries_backup";
-const BACKUP_EMPLOYEES_KEY = "r6sm.ponto.employees_backup";
 const BACKUP_ADJUSTMENTS_KEY = "r6sm.ponto.adjustments_backup";
 const BACKUP_EVENTS_KEY = "r6sm.ponto.events_backup";
 
@@ -190,6 +190,7 @@ let calendarEvents: CalendarEvent[] = [];
 let activeEmployeeId: string | null = null;
 let loaded = false;
 let initialized = false;
+let employeeSyncFailed = false;
 
 function emit() {
   listeners.forEach((l) => l());
@@ -384,9 +385,7 @@ export function detectInconsistencies(entry: TimeEntry): string | null {
 function loadLocalBackups() {
   if (typeof window === "undefined") return;
   try {
-    const rawEmp = localStorage.getItem(BACKUP_EMPLOYEES_KEY);
-    if (rawEmp) employees = JSON.parse(rawEmp);
-    else employees = DEFAULT_EMPLOYEES;
+    employees = [];
 
     const rawEntries = localStorage.getItem(BACKUP_ENTRIES_KEY);
     if (rawEntries) timeEntries = JSON.parse(rawEntries);
@@ -398,20 +397,18 @@ function loadLocalBackups() {
     if (rawEvt) calendarEvents = JSON.parse(rawEvt);
     else calendarEvents = DEFAULT_EVENTS;
 
-    const savedActiveId = localStorage.getItem(ACTIVE_EMP_KEY);
-    activeEmployeeId = savedActiveId || (employees[0]?.id ?? null);
+    activeEmployeeId = localStorage.getItem(ACTIVE_EMP_KEY);
   } catch (e) {
     console.error("Falha ao carregar backup local de ponto", e);
-    employees = DEFAULT_EMPLOYEES;
+    employees = [];
     calendarEvents = DEFAULT_EVENTS;
-    activeEmployeeId = employees[0]?.id ?? null;
+    activeEmployeeId = null;
   }
 }
 
 function persistLocal() {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(BACKUP_EMPLOYEES_KEY, JSON.stringify(employees));
     localStorage.setItem(BACKUP_ENTRIES_KEY, JSON.stringify(timeEntries));
     localStorage.setItem(BACKUP_ADJUSTMENTS_KEY, JSON.stringify(adjustmentRequests));
     localStorage.setItem(BACKUP_EVENTS_KEY, JSON.stringify(calendarEvents));
@@ -422,10 +419,18 @@ function persistLocal() {
 }
 
 async function refreshFromSupabase() {
+  let employeesLoaded = false;
   try {
     // 1. Colaboradores
     const empRes = await supabase.from("employees").select("*").order("name");
-    if (!empRes.error && empRes.data && empRes.data.length > 0) {
+    if (empRes.error) {
+      throw new Error(
+        `Falha ao carregar colaboradores: ${empRes.error.message}`
+      );
+    }
+
+    employeeSyncFailed = false;
+    if (empRes.data && empRes.data.length > 0) {
       employees = empRes.data.map((r) => ({
         id: r.id,
         name: r.name,
@@ -458,6 +463,7 @@ async function refreshFromSupabase() {
       }
       employees = DEFAULT_EMPLOYEES;
     }
+    employeesLoaded = true;
 
     // 2. Registros de ponto
     const entriesRes = await supabase.from("time_entries").select("*").order("date", { ascending: false });
@@ -530,13 +536,19 @@ async function refreshFromSupabase() {
       calendarEvents = DEFAULT_EVENTS;
     }
 
-    if (!activeEmployeeId && employees.length > 0) {
+    if (!employees.some((employee) => employee.id === activeEmployeeId)) {
       activeEmployeeId = employees[0]?.id ?? null;
     }
 
     persistLocal();
   } catch (err) {
     console.error("Erro sincronizando ponto com Supabase:", err);
+    if (!employeesLoaded && !employeeSyncFailed) {
+      toast.error(
+        "Não foi possível carregar a lista compartilhada de colaboradores. Verifique a conexão e tente novamente."
+      );
+    }
+    if (!employeesLoaded) employeeSyncFailed = true;
   } finally {
     loaded = true;
     emit();
@@ -575,7 +587,7 @@ export function usePontoLoaded() {
 
 export function useEmployees() {
   useEffect(initPontoStore, []);
-  return useSyncExternalStore(subscribe, () => employees, () => DEFAULT_EMPLOYEES);
+  return useSyncExternalStore(subscribe, () => employees, () => []);
 }
 
 export function useActiveEmployee(): Employee | null {
@@ -583,7 +595,7 @@ export function useActiveEmployee(): Employee | null {
   return useSyncExternalStore(
     subscribe,
     () => employees.find((e) => e.id === activeEmployeeId) || employees[0] || null,
-    () => DEFAULT_EMPLOYEES[0] || null
+    () => null
   );
 }
 
