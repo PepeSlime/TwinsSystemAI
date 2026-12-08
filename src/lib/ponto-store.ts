@@ -74,66 +74,6 @@ const BACKUP_ENTRIES_KEY = "r6sm.ponto.entries_backup";
 const BACKUP_ADJUSTMENTS_KEY = "r6sm.ponto.adjustments_backup";
 const BACKUP_EVENTS_KEY = "r6sm.ponto.events_backup";
 
-// Colaboradores padrão iniciais
-export const DEFAULT_EMPLOYEES: Employee[] = [
-  {
-    id: "emp-1",
-    name: "Ana Souza",
-    email: "ana.souza@twins.com",
-    avatar_url: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150",
-    department: "Recursos Humanos",
-    role: "Gestora de RH / Admin",
-    work_schedule: "09:00 - 18:00 (1h intervalo)",
-    daily_hours: 8,
-    weekend_daily_hours: 4,
-    status: "active",
-    is_admin: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "emp-2",
-    name: "Pedro Santos",
-    email: "pedro.santos@twins.com",
-    avatar_url: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150",
-    department: "Desenvolvimento",
-    role: "Lead Game Developer",
-    work_schedule: "09:00 - 18:00 (1h intervalo)",
-    daily_hours: 8,
-    weekend_daily_hours: 4,
-    status: "active",
-    is_admin: false,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "emp-3",
-    name: "Lucas Silva",
-    email: "lucas.silva@twins.com",
-    avatar_url: "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150",
-    department: "Arte & 3D",
-    role: "Artista 3D / Modeler",
-    work_schedule: "10:00 - 19:00 (1h intervalo)",
-    daily_hours: 8,
-    weekend_daily_hours: 4,
-    status: "active",
-    is_admin: false,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "emp-4",
-    name: "Beatriz Lima",
-    email: "beatriz.lima@twins.com",
-    avatar_url: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150",
-    department: "VFX & Animação",
-    role: "Animadora R6 / VFX Artist",
-    work_schedule: "09:00 - 18:00 (1h intervalo)",
-    daily_hours: 8,
-    weekend_daily_hours: 4,
-    status: "active",
-    is_admin: false,
-    created_at: new Date().toISOString(),
-  },
-];
-
 // Eventos padrão iniciais
 export const DEFAULT_EVENTS: CalendarEvent[] = [
   {
@@ -429,8 +369,8 @@ async function refreshFromSupabase() {
       );
     }
 
-    employeeSyncFailed = false;
     if (empRes.data && empRes.data.length > 0) {
+      employeeSyncFailed = false;
       employees = empRes.data.map((r) => ({
         id: r.id,
         name: r.name,
@@ -445,23 +385,14 @@ async function refreshFromSupabase() {
         is_admin: Boolean(r.is_admin),
         created_at: r.created_at,
       }));
-    } else if (empRes.data && empRes.data.length === 0) {
-      // Se banco está vazio, insere os colaboradores padrão
-      for (const e of DEFAULT_EMPLOYEES) {
-        await supabase.from("employees").insert({
-          id: e.id,
-          name: e.name,
-          email: e.email,
-          avatar_url: e.avatar_url,
-          department: e.department,
-          role: e.role,
-          work_schedule: e.work_schedule,
-          daily_hours: e.daily_hours,
-          status: e.status,
-          is_admin: e.is_admin,
-        });
+    } else {
+      employees = [];
+      if (!employeeSyncFailed) {
+        toast.error(
+          "Não há colaboradores cadastrados no Supabase para registrar o ponto."
+        );
       }
-      employees = DEFAULT_EMPLOYEES;
+      employeeSyncFailed = true;
     }
     employeesLoaded = true;
 
@@ -702,33 +633,38 @@ export async function registerPunch(
   );
   updatedEntry.inconsistency_type = detectInconsistencies(updatedEntry);
 
-  // Atualização otimista
+  const payload: TablesInsert<"time_entries"> = {
+    id: updatedEntry.id,
+    employee_id: updatedEntry.employee_id,
+    date: updatedEntry.date,
+    entry_time: updatedEntry.entry_time,
+    lunch_start: updatedEntry.lunch_start,
+    lunch_end: updatedEntry.lunch_end,
+    exit_time: updatedEntry.exit_time,
+    total_worked_minutes: updatedEntry.total_worked_minutes,
+    status: updatedEntry.status,
+    inconsistency_type: updatedEntry.inconsistency_type,
+    notes: updatedEntry.notes,
+  };
+  const { error } = await supabase.from("time_entries").upsert(payload);
+  if (error) {
+    console.error(
+      "Falha ao sincronizar registro de ponto com Supabase:",
+      error,
+    );
+    throw new Error(
+      `Não foi possível salvar o ponto no Supabase: ${error.message}`,
+    );
+  }
+
   timeEntries = [
     updatedEntry,
-    ...timeEntries.filter((e) => !(e.employee_id === employeeId && e.date === today)),
+    ...timeEntries.filter(
+      (e) => !(e.employee_id === employeeId && e.date === today),
+    ),
   ];
   persistLocal();
   emit();
-
-  // Persistência no Supabase
-  try {
-    const payload: TablesInsert<"time_entries"> = {
-      id: updatedEntry.id,
-      employee_id: updatedEntry.employee_id,
-      date: updatedEntry.date,
-      entry_time: updatedEntry.entry_time,
-      lunch_start: updatedEntry.lunch_start,
-      lunch_end: updatedEntry.lunch_end,
-      exit_time: updatedEntry.exit_time,
-      total_worked_minutes: updatedEntry.total_worked_minutes,
-      status: updatedEntry.status,
-      inconsistency_type: updatedEntry.inconsistency_type,
-      notes: updatedEntry.notes,
-    };
-    await supabase.from("time_entries").upsert(payload);
-  } catch (err) {
-    console.error("Falha ao sincronizar registro de ponto com Supabase:", err);
-  }
 
   const labels: Record<PunchType, string> = {
     entry_time: "Entrada registrada com sucesso!",
