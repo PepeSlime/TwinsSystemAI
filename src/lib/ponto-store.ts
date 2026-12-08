@@ -475,8 +475,10 @@ async function refreshFromSupabase() {
   } catch (err) {
     console.error("Erro sincronizando ponto com Supabase:", err);
     if (!employeesLoaded && !employeeSyncFailed) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Erro desconhecido.";
       toast.error(
-        "Não foi possível carregar a lista compartilhada de colaboradores. Verifique a conexão e tente novamente."
+        `Não foi possível carregar a lista compartilhada de colaboradores. ${errorMessage}`
       );
     }
     if (!employeesLoaded) employeeSyncFailed = true;
@@ -869,6 +871,26 @@ export async function saveEmployee(employee: Partial<Employee> & { name: string 
     created_at: employee.created_at || now,
   };
 
+  const payload: TablesInsert<"employees"> = {
+    id: fullEmployee.id,
+    name: fullEmployee.name,
+    email: fullEmployee.email,
+    avatar_url: fullEmployee.avatar_url,
+    department: fullEmployee.department,
+    role: fullEmployee.role,
+    work_schedule: fullEmployee.work_schedule,
+    daily_hours: fullEmployee.daily_hours,
+    status: fullEmployee.status,
+    is_admin: fullEmployee.is_admin,
+  };
+  const { error } = await supabase.from("employees").upsert(payload);
+  if (error) {
+    console.error("Erro salvando colaborador no Supabase:", error);
+    throw new Error(
+      `Não foi possível salvar o colaborador no Supabase: ${error.message}`,
+    );
+  }
+
   if (isEditing) {
     employees = employees.map((e) => (e.id === id ? fullEmployee : e));
   } else {
@@ -877,23 +899,6 @@ export async function saveEmployee(employee: Partial<Employee> & { name: string 
 
   persistLocal();
   emit();
-
-  try {
-    await supabase.from("employees").upsert({
-      id: fullEmployee.id,
-      name: fullEmployee.name,
-      email: fullEmployee.email,
-      avatar_url: fullEmployee.avatar_url,
-      department: fullEmployee.department,
-      role: fullEmployee.role,
-      work_schedule: fullEmployee.work_schedule,
-      daily_hours: fullEmployee.daily_hours,
-      status: fullEmployee.status,
-      is_admin: fullEmployee.is_admin,
-    } as any);
-  } catch (err) {
-    console.error("Erro salvando colaborador no Supabase:", err);
-  }
 
   return fullEmployee;
 }

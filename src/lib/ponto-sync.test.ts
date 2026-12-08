@@ -10,7 +10,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { registerPunch } from "./ponto-store";
+import { registerPunch, saveEmployee } from "./ponto-store";
 
 describe("ponto synchronization", () => {
   beforeEach(() => {
@@ -24,6 +24,17 @@ describe("ponto synchronization", () => {
 
     await expect(registerPunch("employee-1")).rejects.toThrow(
       "Não foi possível salvar o ponto no Supabase: permission denied",
+    );
+    expect(upsertMock).toHaveBeenCalledOnce();
+  });
+
+  it("reports a Supabase error instead of confirming an unsaved employee", async () => {
+    upsertMock.mockResolvedValue({
+      error: { message: "table not found" },
+    });
+
+    await expect(saveEmployee({ name: "Pedro" })).rejects.toThrow(
+      "Não foi possível salvar o colaborador no Supabase: table not found",
     );
     expect(upsertMock).toHaveBeenCalledOnce();
   });
