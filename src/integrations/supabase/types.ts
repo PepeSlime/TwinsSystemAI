@@ -103,6 +103,13 @@ export type Database = {
           classes: string[]
           completed_at: string | null
           created_at: string
+          evo_image_url: string | null
+          evo_input_materials: string | null
+          evo_model_sheet_name: string | null
+          evo_model_sheet_type: string | null
+          evo_model_sheet_url: string | null
+          evo_part_hints: string | null
+          evo_reference_images: Json
           evo_enabled: boolean
           has_summon: boolean
           height_m: number | null
@@ -134,6 +141,13 @@ export type Database = {
           classes?: string[]
           completed_at?: string | null
           created_at?: string
+          evo_image_url?: string | null
+          evo_input_materials?: string | null
+          evo_model_sheet_name?: string | null
+          evo_model_sheet_type?: string | null
+          evo_model_sheet_url?: string | null
+          evo_part_hints?: string | null
+          evo_reference_images?: Json
           evo_enabled?: boolean
           has_summon?: boolean
           height_m?: number | null
@@ -165,6 +179,13 @@ export type Database = {
           classes?: string[]
           completed_at?: string | null
           created_at?: string
+          evo_image_url?: string | null
+          evo_input_materials?: string | null
+          evo_model_sheet_name?: string | null
+          evo_model_sheet_type?: string | null
+          evo_model_sheet_url?: string | null
+          evo_part_hints?: string | null
+          evo_reference_images?: Json
           evo_enabled?: boolean
           has_summon?: boolean
           height_m?: number | null
@@ -286,6 +307,7 @@ export type Database = {
         Row: {
           character_id: string | null
           created_at: string
+          form: string
           id: string
           input_materials: string | null
           model: string | null
@@ -299,6 +321,7 @@ export type Database = {
         Insert: {
           character_id?: string | null
           created_at?: string
+          form?: string
           id?: string
           input_materials?: string | null
           model?: string | null
@@ -312,6 +335,7 @@ export type Database = {
         Update: {
           character_id?: string | null
           created_at?: string
+          form?: string
           id?: string
           input_materials?: string | null
           model?: string | null

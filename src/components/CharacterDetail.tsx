@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -32,30 +32,43 @@ import { calculateScale, fmt } from "@/lib/scale";
 import { updateCharacter, useSettings, type Character } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-
 export function CharacterDetail({ c }: { c: Character }) {
   const settings = useSettings();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [currentTab, setCurrentTab] = useState<string>("checklist");
-  const isPdf = c.model_sheet_type === "application/pdf" || c.model_sheet_url?.startsWith("data:application/pdf");
+  const isPdf =
+    c.model_sheet_type === "application/pdf" ||
+    c.model_sheet_url?.startsWith("data:application/pdf");
 
   const [activeDetailSummonIdx, setActiveDetailSummonIdx] = useState(0);
 
-  const summonsToDisplay = (c.summons && c.summons.length > 0)
-    ? c.summons
-    : (c.has_summon ? [{
-        id: "legacy",
-        name: c.summon_name || "Invocação",
-        image_url: c.summon_image_url ?? null,
-        height_m: c.summon_height_m ?? null,
-        scale: c.summon_scale ?? null,
-        model_sheet_url: c.summon_model_sheet_url ?? null,
-        model_sheet_name: c.summon_model_sheet_name ?? null,
-        model_sheet_type: c.summon_model_sheet_type ?? null,
-      }] : []);
+  useEffect(() => {
+    if (!c.evo_enabled && currentTab === "evo") setCurrentTab("checklist");
+  }, [c.evo_enabled, currentTab]);
 
-  const safeDetailIdx = Math.min(activeDetailSummonIdx, Math.max(0, summonsToDisplay.length - 1));
+  const summonsToDisplay =
+    c.summons && c.summons.length > 0
+      ? c.summons
+      : c.has_summon
+        ? [
+            {
+              id: "legacy",
+              name: c.summon_name || "Invocação",
+              image_url: c.summon_image_url ?? null,
+              height_m: c.summon_height_m ?? null,
+              scale: c.summon_scale ?? null,
+              model_sheet_url: c.summon_model_sheet_url ?? null,
+              model_sheet_name: c.summon_model_sheet_name ?? null,
+              model_sheet_type: c.summon_model_sheet_type ?? null,
+            },
+          ]
+        : [];
+
+  const safeDetailIdx = Math.min(
+    activeDetailSummonIdx,
+    Math.max(0, summonsToDisplay.length - 1),
+  );
   const currentSummon = summonsToDisplay[safeDetailIdx] ?? summonsToDisplay[0];
 
   const totalReferencesCount = useMemo(() => {
@@ -66,7 +79,7 @@ export function CharacterDetail({ c }: { c: Character }) {
       if (s.image_url) count++;
       if (s.model_sheet_url) count++;
     }
-    count += (c.reference_images?.length ?? 0);
+    count += c.reference_images?.length ?? 0;
     return count;
   }, [c, summonsToDisplay]);
 
@@ -91,7 +104,11 @@ export function CharacterDetail({ c }: { c: Character }) {
       <div className="grid gap-6 md:grid-cols-[240px_1fr] items-start rounded-2xl border border-border bg-card p-6 shadow-sm">
         <div className="aspect-square overflow-hidden rounded-xl border border-border bg-muted shadow-inner">
           {c.image_url ? (
-            <img src={c.image_url} alt={c.name} className="h-full w-full object-cover" />
+            <img
+              src={c.image_url}
+              alt={c.name}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <User className="m-auto h-full w-20 text-muted-foreground" />
           )}
@@ -128,7 +145,9 @@ export function CharacterDetail({ c }: { c: Character }) {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">{c.name}</h1>
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+              {c.name}
+            </h1>
             <RarityBadge rarity={c.rarity} size="md" />
             {c.classes && c.classes.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -140,8 +159,11 @@ export function CharacterDetail({ c }: { c: Character }) {
           </div>
 
           <p className="text-sm text-muted-foreground">
-            {c.height_m ? `${c.height_m.toLocaleString("pt-BR")} m de altura` : "Altura não informada"}
-            {c.completed_at && ` · Concluído em ${new Date(c.completed_at).toLocaleString("pt-BR")}`}
+            {c.height_m
+              ? `${c.height_m.toLocaleString("pt-BR")} m de altura`
+              : "Altura não informada"}
+            {c.completed_at &&
+              ` · Concluído em ${new Date(c.completed_at).toLocaleString("pt-BR")}`}
           </p>
 
           <div className="pt-2">
@@ -150,7 +172,10 @@ export function CharacterDetail({ c }: { c: Character }) {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  updateCharacter(c.id, { status: "modeling", completed_at: null });
+                  updateCharacter(c.id, {
+                    status: "modeling",
+                    completed_at: null,
+                  });
                   toast("Personagem reaberto para modelagem.");
                 }}
               >
@@ -166,8 +191,17 @@ export function CharacterDetail({ c }: { c: Character }) {
       </div>
 
       {/* Abas Principais */}
-      <Tabs value={currentTab} onValueChange={setCurrentTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 max-w-2xl">
+      <Tabs
+        value={currentTab}
+        onValueChange={setCurrentTab}
+        className="space-y-6"
+      >
+        <TabsList
+          className={cn(
+            "grid w-full max-w-2xl grid-cols-2",
+            c.evo_enabled ? "sm:grid-cols-5" : "sm:grid-cols-4",
+          )}
+        >
           <TabsTrigger value="checklist" className="flex items-center gap-1.5">
             <Sliders className="h-4 w-4" />
             <span className="hidden sm:inline">Checklist & Escala</span>
@@ -184,10 +218,15 @@ export function CharacterDetail({ c }: { c: Character }) {
           </TabsTrigger>
           <TabsTrigger value="vfx" className="flex items-center gap-1.5">
             <Clapperboard className="h-4 w-4" />
-            <span>VFX</span>
+            <span>VFX Unevo</span>
           </TabsTrigger>
+          {c.evo_enabled && (
+            <TabsTrigger value="evo" className="flex items-center gap-1.5">
+              <Sparkles className="h-4 w-4 text-amber-400" />
+              <span>Forma Evo</span>
+            </TabsTrigger>
+          )}
         </TabsList>
-
 
         {/* Aba 1: Checklist & Escala */}
         <TabsContent value="checklist" className="space-y-6">
@@ -206,7 +245,9 @@ export function CharacterDetail({ c }: { c: Character }) {
           {c.model_sheet_url && (
             <section className="space-y-3">
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold">Model Sheet Técnico Arquivado</h2>
+                <h2 className="text-xl font-bold">
+                  Model Sheet Técnico Arquivado
+                </h2>
                 <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                   Documentação Preservada
                 </span>
@@ -222,8 +263,12 @@ export function CharacterDetail({ c }: { c: Character }) {
                 >
                   <FileText className="h-6 w-6 text-primary" />
                   <div>
-                    <p className="font-semibold">{c.model_sheet_name || "Baixar PDF"}</p>
-                    <p className="text-xs text-muted-foreground">Clique para baixar o arquivo original</p>
+                    <p className="font-semibold">
+                      {c.model_sheet_name || "Baixar PDF"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Clique para baixar o arquivo original
+                    </p>
                   </div>
                 </a>
               ) : (
@@ -255,10 +300,13 @@ export function CharacterDetail({ c }: { c: Character }) {
                     <p className="text-xs text-muted-foreground">
                       {summonsToDisplay.length > 1
                         ? "Clique em uma invocação para alternar as medidas e model sheet."
-                        : (currentSummon.height_m
-                            ? `${currentSummon.height_m.toLocaleString("pt-BR")} m de altura`
-                            : "Altura não informada")}
-                      {currentSummon.scale != null && !isNaN(Number(currentSummon.scale)) ? ` · Escala Roblox: × ${fmt(Number(currentSummon.scale))}` : ""}
+                        : currentSummon.height_m
+                          ? `${currentSummon.height_m.toLocaleString("pt-BR")} m de altura`
+                          : "Altura não informada"}
+                      {currentSummon.scale != null &&
+                      !isNaN(Number(currentSummon.scale))
+                        ? ` · Escala Roblox: × ${fmt(Number(currentSummon.scale))}`
+                        : ""}
                     </p>
                   </div>
                 </div>
@@ -283,13 +331,15 @@ export function CharacterDetail({ c }: { c: Character }) {
                           "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                           isSelected
                             ? "border-violet-500 bg-violet-500/20 text-violet-200 ring-1 ring-violet-500 shadow-sm"
-                            : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                       >
                         <Ghost className="h-3.5 w-3.5 text-violet-400" />
                         <span>{s.name || `Invocação ${idx + 1}`}</span>
                         {s.height_m && (
-                          <span className="text-[10px] opacity-75 font-mono">({s.height_m}m)</span>
+                          <span className="text-[10px] opacity-75 font-mono">
+                            ({s.height_m}m)
+                          </span>
                         )}
                       </button>
                     );
@@ -323,14 +373,21 @@ export function CharacterDetail({ c }: { c: Character }) {
                       {currentSummon.height_m
                         ? `${currentSummon.height_m.toLocaleString("pt-BR")} m de altura`
                         : "Altura não informada"}
-                      {currentSummon.scale != null && !isNaN(Number(currentSummon.scale)) ? ` · Escala Roblox: × ${fmt(Number(currentSummon.scale))}` : ""}
+                      {currentSummon.scale != null &&
+                      !isNaN(Number(currentSummon.scale))
+                        ? ` · Escala Roblox: × ${fmt(Number(currentSummon.scale))}`
+                        : ""}
                     </p>
                   </div>
 
                   {currentSummon.height_m ? (
                     <div className="space-y-2">
-                      <h4 className="text-sm font-semibold">Cálculo de Escala Roblox da Invocação</h4>
-                      <ScaleResult calc={calculateScale(currentSummon.height_m, settings)} />
+                      <h4 className="text-sm font-semibold">
+                        Cálculo de Escala Roblox da Invocação
+                      </h4>
+                      <ScaleResult
+                        calc={calculateScale(currentSummon.height_m, settings)}
+                      />
                     </div>
                   ) : (
                     <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
@@ -341,24 +398,34 @@ export function CharacterDetail({ c }: { c: Character }) {
                   {currentSummon.model_sheet_url && (
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
-                        <h4 className="text-sm font-semibold">Model Sheet da Invocação</h4>
+                        <h4 className="text-sm font-semibold">
+                          Model Sheet da Invocação
+                        </h4>
                         <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-500">
                           Arquivo Técnico
                         </span>
                       </div>
                       {currentSummon.model_sheet_type === "application/pdf" ||
-                      currentSummon.model_sheet_url.startsWith("data:application/pdf") ? (
+                      currentSummon.model_sheet_url.startsWith(
+                        "data:application/pdf",
+                      ) ? (
                         <a
                           href={currentSummon.model_sheet_url}
-                          download={currentSummon.model_sheet_name ?? `model-sheet-${currentSummon.name || "invocacao"}.pdf`}
+                          download={
+                            currentSummon.model_sheet_name ??
+                            `model-sheet-${currentSummon.name || "invocacao"}.pdf`
+                          }
                           className="inline-flex items-center gap-2 rounded-xl border border-border bg-card p-3 hover:border-violet-500 transition-colors"
                         >
                           <FileText className="h-5 w-5 text-violet-500" />
                           <div>
                             <p className="font-semibold text-sm">
-                              {currentSummon.model_sheet_name || "Baixar PDF da Invocação"}
+                              {currentSummon.model_sheet_name ||
+                                "Baixar PDF da Invocação"}
                             </p>
-                            <p className="text-xs text-muted-foreground">Clique para baixar o arquivo técnico</p>
+                            <p className="text-xs text-muted-foreground">
+                              Clique para baixar o arquivo técnico
+                            </p>
                           </div>
                         </a>
                       ) : (
@@ -385,15 +452,55 @@ export function CharacterDetail({ c }: { c: Character }) {
 
         {/* Aba 3: Overrides Blender */}
         <TabsContent value="overrides">
-          <OverridesGenerator character={c} />
+          <OverridesGenerator key={`${c.id}-unevo`} character={c} />
         </TabsContent>
 
         {/* Aba 4: Animações & VFX */}
         <TabsContent value="vfx">
-          <AbilityTabs character={c} />
+          <AbilityTabs character={c} formScope="unevo" />
         </TabsContent>
-      </Tabs>
 
+        {c.evo_enabled && (
+          <TabsContent value="evo" className="space-y-5">
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+              <h2 className="text-lg font-bold text-amber-400">
+                Forma Evoluída
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Referências, materiais do Blender e VFX exclusivos desta forma.
+              </p>
+            </div>
+
+            <Tabs defaultValue="references" className="space-y-5">
+              <TabsList className="grid w-full max-w-lg grid-cols-3">
+                <TabsTrigger value="references">Referências Evo</TabsTrigger>
+                <TabsTrigger value="materials">Materiais Evo</TabsTrigger>
+                <TabsTrigger value="vfx">VFX Evo</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="references">
+                <CharacterReferencePhotos
+                  key={`${c.id}-evo`}
+                  character={c}
+                  form="evo"
+                />
+              </TabsContent>
+
+              <TabsContent value="materials">
+                <OverridesGenerator
+                  key={`${c.id}-evo`}
+                  character={c}
+                  form="evo"
+                />
+              </TabsContent>
+
+              <TabsContent value="vfx">
+                <AbilityTabs character={c} formScope="evo" />
+              </TabsContent>
+            </Tabs>
+          </TabsContent>
+        )}
+      </Tabs>
 
       <FinishCharacterDialog character={c} open={open} onOpenChange={setOpen} />
     </div>

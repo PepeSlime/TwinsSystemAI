@@ -17,6 +17,7 @@ import { executeGroqWithFallback, type GroqChatMessage } from "./ai-models";
 export interface OverridesRun {
   id: string;
   character_id: string;
+  form: OverrideForm;
   input_materials: string | null;
   part_hints: string | null;
   result_json: OverridesMap | null;
@@ -27,6 +28,8 @@ export interface OverridesRun {
   prompt_version: string | null;
   created_at: string;
 }
+
+export type OverrideForm = "unevo" | "evo";
 
 const DEFAULT_GROQ_KEY =
   (import.meta.env["VITE_GROQ_API_KEY"] as string | undefined) ||
@@ -46,7 +49,10 @@ export function saveGroqApiKey(key: string) {
 /**
  * Hook para obter o histórico de OVERRIDES de um personagem em tempo real
  */
-export function useOverridesRuns(characterId: string) {
+export function useOverridesRuns(
+  characterId: string,
+  form: OverrideForm = "unevo",
+) {
   const [runs, setRuns] = useState<OverridesRun[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -60,6 +66,7 @@ export function useOverridesRuns(characterId: string) {
         .from("overrides_runs")
         .select("*")
         .eq("character_id", characterId)
+        .eq("form", form)
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -73,7 +80,9 @@ export function useOverridesRuns(characterId: string) {
     fetchRuns();
 
     const channel = supabase
-      .channel(`overrides_runs-${characterId}-${Math.random().toString(36).slice(2)}`)
+      .channel(
+        `overrides_runs-${characterId}-${Math.random().toString(36).slice(2)}`,
+      )
       .on(
         "postgres_changes",
         {
@@ -84,7 +93,7 @@ export function useOverridesRuns(characterId: string) {
         },
         () => {
           fetchRuns();
-        }
+        },
       )
       .subscribe();
 
@@ -92,7 +101,7 @@ export function useOverridesRuns(characterId: string) {
       active = false;
       supabase.removeChannel(channel);
     };
-  }, [characterId]);
+  }, [characterId, form]);
 
   return { runs, loading };
 }
@@ -102,6 +111,7 @@ export function useOverridesRuns(characterId: string) {
  */
 export async function saveOverridesRun(run: {
   character_id: string;
+  form: OverrideForm;
   input_materials: string;
   part_hints?: string | undefined;
   result_json: OverridesMap;
@@ -115,6 +125,7 @@ export async function saveOverridesRun(run: {
     .from("overrides_runs")
     .insert({
       character_id: run.character_id,
+      form: run.form,
       input_materials: run.input_materials,
       part_hints: run.part_hints ?? null,
       result_json: run.result_json as unknown as Json,
@@ -162,7 +173,9 @@ export async function generateOverridesWithAI(params: {
   }
 
   if (await checkDailyBudgetExceeded()) {
-    throw new Error("Limite diário de gasto com IA atingido. Ajuste o teto no painel de fila para continuar.");
+    throw new Error(
+      "Limite diário de gasto com IA atingido. Ajuste o teto no painel de fila para continuar.",
+    );
   }
 
   const promptBody = `Você é um assistente técnico especialista que gera o dicionário OVERRIDES de um script do Blender que cria paletas de textura (pal_color, pal_rough, pal_metal) para personagens do Roblox.
@@ -262,7 +275,7 @@ REGRAS DETERMINÍSTICAS:
   }));
 
   const unmapped = Object.keys(inputOverrides).filter(
-    (k) => !table.some((t) => t.material === k)
+    (k) => !table.some((t) => t.material === k),
   );
 
   await recordAiUsage("overrides", 0.002);

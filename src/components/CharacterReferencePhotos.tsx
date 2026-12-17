@@ -37,13 +37,17 @@ import {
   type Character,
   type ReferenceCategory,
 } from "@/lib/store";
-import { REFERENCE_CATEGORIES, getReferenceCategoryLabel } from "@/lib/reference-categories";
+import {
+  REFERENCE_CATEGORIES,
+  getReferenceCategoryLabel,
+} from "@/lib/reference-categories";
 import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
 interface Props {
   character: Character;
+  form?: "unevo" | "evo";
   className?: string;
 }
 
@@ -52,7 +56,12 @@ export interface DisplayReferenceItem {
   url: string;
   name: string;
   category: ReferenceCategory;
-  sourceType: "character_image" | "character_sheet" | "summon_image" | "summon_sheet" | "reference_image";
+  sourceType:
+    | "character_image"
+    | "character_sheet"
+    | "summon_image"
+    | "summon_sheet"
+    | "reference_image";
   isPdf?: boolean;
   isBuiltIn?: boolean;
   badgeLabel: string;
@@ -60,62 +69,86 @@ export interface DisplayReferenceItem {
   created_at?: string;
 }
 
-export function CharacterReferencePhotos({ character, className }: Props) {
+export function CharacterReferencePhotos({
+  character,
+  form = "unevo",
+  className,
+}: Props) {
   const [activeTab, setActiveTab] = useState<ReferenceCategory>("character");
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isEvo = form === "evo";
 
   // Unifica todas as fotos do personagem em suas respectivas categorias
   const allItems = useMemo<DisplayReferenceItem[]>(() => {
     const list: DisplayReferenceItem[] = [];
 
     // 1. Foto principal do personagem (Fotos Personagem)
-    if (character.image_url) {
+    const mainImageUrl = isEvo ? character.evo_image_url : character.image_url;
+    const mainModelSheetUrl = isEvo
+      ? character.evo_model_sheet_url
+      : character.model_sheet_url;
+    const mainModelSheetType = isEvo
+      ? character.evo_model_sheet_type
+      : character.model_sheet_type;
+    const mainModelSheetName = isEvo
+      ? character.evo_model_sheet_name
+      : character.model_sheet_name;
+    if (mainImageUrl) {
       list.push({
         id: "main-character-image",
-        url: character.image_url,
-        name: `${character.name} — Perfil Principal`,
+        url: mainImageUrl,
+        name: `${character.name} — Perfil ${isEvo ? "Evo" : "Principal"}`,
         category: "character",
         sourceType: "character_image",
         isBuiltIn: true,
-        badgeLabel: "Perfil Principal",
+        badgeLabel: isEvo ? "Perfil Evo" : "Perfil Principal",
       });
     }
 
     // 2. Model Sheet principal do personagem (Model Sheet)
-    if (character.model_sheet_url) {
+    if (mainModelSheetUrl) {
       const isPdf =
-        character.model_sheet_type === "application/pdf" ||
-        character.model_sheet_url.startsWith("data:application/pdf");
+        mainModelSheetType === "application/pdf" ||
+        mainModelSheetUrl.startsWith("data:application/pdf");
       list.push({
         id: "main-model-sheet",
-        url: character.model_sheet_url,
-        name: character.model_sheet_name || `${character.name} — Model Sheet`,
+        url: mainModelSheetUrl,
+        name:
+          mainModelSheetName ||
+          `${character.name} — Model Sheet ${isEvo ? "Evo" : ""}`.trim(),
         category: "model_sheet",
         sourceType: "character_sheet",
         isPdf,
         isBuiltIn: true,
-        badgeLabel: "Model Sheet",
+        badgeLabel: `Model Sheet${isEvo ? " Evo" : ""}`,
       });
     }
 
     // 3. Invocações (Fotos e Model Sheets)
-    const summons = character.summons && character.summons.length > 0
-      ? character.summons
-      : (character.has_summon && (character.summon_name || character.summon_image_url || character.summon_model_sheet_url))
-      ? [{
-          id: "legacy",
-          name: character.summon_name || "Invocação",
-          image_url: character.summon_image_url ?? null,
-          height_m: character.summon_height_m ?? null,
-          scale: character.summon_scale ?? null,
-          model_sheet_url: character.summon_model_sheet_url ?? null,
-          model_sheet_name: character.summon_model_sheet_name ?? null,
-          model_sheet_type: character.summon_model_sheet_type ?? null,
-        }]
-      : [];
+    const summons = isEvo
+      ? []
+      : character.summons && character.summons.length > 0
+        ? character.summons
+        : character.has_summon &&
+            (character.summon_name ||
+              character.summon_image_url ||
+              character.summon_model_sheet_url)
+          ? [
+              {
+                id: "legacy",
+                name: character.summon_name || "Invocação",
+                image_url: character.summon_image_url ?? null,
+                height_m: character.summon_height_m ?? null,
+                scale: character.summon_scale ?? null,
+                model_sheet_url: character.summon_model_sheet_url ?? null,
+                model_sheet_name: character.summon_model_sheet_name ?? null,
+                model_sheet_type: character.summon_model_sheet_type ?? null,
+              },
+            ]
+          : [];
 
     for (const s of summons) {
       if (s.image_url) {
@@ -147,7 +180,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
     }
 
     // 4. Imagens de referência cadastradas / extras
-    const refs = character.reference_images ?? [];
+    const refs = isEvo
+      ? (character.evo_reference_images ?? [])
+      : (character.reference_images ?? []);
     for (let i = 0; i < refs.length; i++) {
       const ref = refs[i];
       if (!ref || !ref.url) continue;
@@ -161,12 +196,12 @@ export function CharacterReferencePhotos({ character, className }: Props) {
         isBuiltIn: false,
         badgeLabel: getReferenceCategoryLabel(cat),
         originalRefId: ref.id,
-        created_at: ref.created_at,
+        ...(ref.created_at ? { created_at: ref.created_at } : {}),
       });
     }
 
     return list;
-  }, [character]);
+  }, [character, isEvo]);
 
   // Contadores por categoria
   const categoryCounts = useMemo(() => {
@@ -189,14 +224,19 @@ export function CharacterReferencePhotos({ character, className }: Props) {
     return allItems.filter((item) => item.category === activeTab);
   }, [allItems, activeTab]);
 
-  const selectedImage = selectedIdx !== null ? currentCategoryItems[selectedIdx] : null;
+  const selectedImage =
+    selectedIdx !== null ? currentCategoryItems[selectedIdx] : null;
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploading(true);
 
     try {
-      const itemsToUpload: { url: string; name: string; category: ReferenceCategory }[] = [];
+      const itemsToUpload: {
+        url: string;
+        name: string;
+        category: ReferenceCategory;
+      }[] = [];
       for (const file of Array.from(files)) {
         if (!file.type.startsWith("image/")) {
           toast.error(`"${file.name}" não é uma imagem válida.`);
@@ -215,11 +255,11 @@ export function CharacterReferencePhotos({ character, className }: Props) {
       }
 
       if (itemsToUpload.length > 0) {
-        await addCharacterReferenceImages(character.id, itemsToUpload);
+        await addCharacterReferenceImages(character.id, itemsToUpload, form);
         toast.success(
           itemsToUpload.length === 1
             ? `1 referência adicionada à categoria "${getReferenceCategoryLabel(activeTab)}"!`
-            : `${itemsToUpload.length} referências adicionadas à categoria "${getReferenceCategoryLabel(activeTab)}"!`
+            : `${itemsToUpload.length} referências adicionadas à categoria "${getReferenceCategoryLabel(activeTab)}"!`,
         );
       }
     } catch (err: unknown) {
@@ -236,7 +276,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
     e.preventDefault();
 
     if (item.isBuiltIn || !item.originalRefId) {
-      toast.info("Esta imagem faz parte do cadastro base do personagem. Edite o personagem para alterá-la.");
+      toast.info(
+        "Esta imagem faz parte do cadastro base do personagem. Edite o personagem para alterá-la.",
+      );
       return;
     }
 
@@ -244,7 +286,11 @@ export function CharacterReferencePhotos({ character, className }: Props) {
 
     setDeletingId(item.originalRefId);
     try {
-      await deleteCharacterReferenceImage(character.id, item.originalRefId);
+      await deleteCharacterReferenceImage(
+        character.id,
+        item.originalRefId,
+        form,
+      );
       toast.success("Referência removida.");
       if (selectedImage?.id === item.id) {
         setSelectedIdx(null);
@@ -257,11 +303,23 @@ export function CharacterReferencePhotos({ character, className }: Props) {
     }
   }
 
-  async function handleChangeCategory(refId: string, newCategory: ReferenceCategory) {
-    const refs = character.reference_images ?? [];
-    const updated = refs.map((r) => (r.id === refId ? { ...r, category: newCategory } : r));
+  async function handleChangeCategory(
+    refId: string,
+    newCategory: ReferenceCategory,
+  ) {
+    const refs = isEvo
+      ? (character.evo_reference_images ?? [])
+      : (character.reference_images ?? []);
+    const updated = refs.map((r) =>
+      r.id === refId ? { ...r, category: newCategory } : r,
+    );
     try {
-      await updateCharacter(character.id, { reference_images: updated });
+      await updateCharacter(
+        character.id,
+        isEvo
+          ? { evo_reference_images: updated }
+          : { reference_images: updated },
+      );
       toast.success(`Movida para "${getReferenceCategoryLabel(newCategory)}"`);
     } catch (err) {
       console.error(err);
@@ -271,12 +329,16 @@ export function CharacterReferencePhotos({ character, className }: Props) {
 
   function handlePrev() {
     if (selectedIdx === null) return;
-    setSelectedIdx(selectedIdx > 0 ? selectedIdx - 1 : currentCategoryItems.length - 1);
+    setSelectedIdx(
+      selectedIdx > 0 ? selectedIdx - 1 : currentCategoryItems.length - 1,
+    );
   }
 
   function handleNext() {
     if (selectedIdx === null) return;
-    setSelectedIdx(selectedIdx < currentCategoryItems.length - 1 ? selectedIdx + 1 : 0);
+    setSelectedIdx(
+      selectedIdx < currentCategoryItems.length - 1 ? selectedIdx + 1 : 0,
+    );
   }
 
   const categoryIcons: Record<ReferenceCategory, React.ReactNode> = {
@@ -286,7 +348,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
     weapon: <Sword className="h-4 w-4" />,
   };
 
-  const currentCategoryConfig = REFERENCE_CATEGORIES.find((c) => c.id === activeTab);
+  const currentCategoryConfig = REFERENCE_CATEGORIES.find(
+    (c) => c.id === activeTab,
+  );
 
   return (
     <div className={cn("space-y-6", className)}>
@@ -298,13 +362,16 @@ export function CharacterReferencePhotos({ character, className }: Props) {
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-              <span>Referências do Personagem</span>
+              <span>
+                Referências {isEvo ? "da Forma Evo" : "do Personagem"}
+              </span>
               <span className="text-xs font-semibold rounded-full bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 text-cyan-400">
                 {allItems.length} no total
               </span>
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Fotos reunidas em categorias para modelagem 3D, texturas, animação e VFX.
+              Fotos reunidas em categorias para modelagem 3D, texturas, animação
+              e VFX.
             </p>
           </div>
         </div>
@@ -330,7 +397,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
             ) : (
               <Plus className="h-4 w-4" />
             )}
-            {uploading ? "Enviando..." : `Adicionar em ${currentCategoryConfig?.shortLabel || "Referências"}`}
+            {uploading
+              ? "Enviando..."
+              : `Adicionar em ${currentCategoryConfig?.shortLabel || "Referências"}`}
           </Button>
         </div>
       </div>
@@ -353,10 +422,14 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                   "flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer select-none",
                   isSelected
                     ? "border-cyan-500 bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/50 shadow-sm"
-                    : "border-border/70 bg-card/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "border-border/70 bg-card/60 text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <span className={cn(isSelected ? "text-cyan-400" : "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    isSelected ? "text-cyan-400" : "text-muted-foreground",
+                  )}
+                >
                   {categoryIcons[cat.id]}
                 </span>
                 <span>{cat.label}</span>
@@ -365,7 +438,7 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                     "rounded-full px-1.5 py-0.2 text-[10px] font-bold font-mono",
                     isSelected
                       ? "bg-cyan-500/30 text-cyan-200"
-                      : "bg-muted text-muted-foreground"
+                      : "bg-muted text-muted-foreground",
                   )}
                 >
                   {count}
@@ -401,7 +474,8 @@ export function CharacterReferencePhotos({ character, className }: Props) {
             Nenhuma foto na categoria "{currentCategoryConfig?.label}"
           </h3>
           <p className="text-xs text-muted-foreground max-w-sm mt-1 mb-4">
-            Arraste imagens aqui ou clique para adicionar referências de {currentCategoryConfig?.label.toLowerCase()}.
+            Arraste imagens aqui ou clique para adicionar referências de{" "}
+            {currentCategoryConfig?.label.toLowerCase()}.
           </p>
           <Button
             type="button"
@@ -410,7 +484,8 @@ export function CharacterReferencePhotos({ character, className }: Props) {
             disabled={uploading}
             className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10"
           >
-            <Plus className="h-4 w-4 mr-1.5" /> Escolher imagens (PNG, JPG, WEBP)
+            <Plus className="h-4 w-4 mr-1.5" /> Escolher imagens (PNG, JPG,
+            WEBP)
           </Button>
         </div>
       ) : (
@@ -452,7 +527,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                 {/* Tag de Origem / Categoria */}
                 <div className="absolute left-2 top-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-xs flex items-center gap-1 border border-white/10">
                   {item.isBuiltIn ? (
-                    <span className="text-cyan-300 font-bold">★ {item.badgeLabel}</span>
+                    <span className="text-cyan-300 font-bold">
+                      ★ {item.badgeLabel}
+                    </span>
                   ) : (
                     <span>#{idx + 1}</span>
                   )}
@@ -481,15 +558,18 @@ export function CharacterReferencePhotos({ character, className }: Props) {
               {/* Informações da foto e Ação de Mover Categoria */}
               <div className="p-2.5 flex items-center justify-between gap-2 border-t border-border/50">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-foreground" title={item.name}>
+                  <p
+                    className="truncate text-xs font-semibold text-foreground"
+                    title={item.name}
+                  >
                     {item.name}
                   </p>
                   <p className="text-[10px] text-muted-foreground truncate">
                     {item.isBuiltIn
                       ? "Item do cadastro principal"
                       : item.created_at
-                      ? new Date(item.created_at).toLocaleDateString("pt-BR")
-                      : "Referência adicionada"}
+                        ? new Date(item.created_at).toLocaleDateString("pt-BR")
+                        : "Referência adicionada"}
                   </p>
                 </div>
 
@@ -515,7 +595,9 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                           <DropdownMenuItem
                             key={cat.id}
                             disabled={cat.id === item.category}
-                            onClick={() => handleChangeCategory(item.originalRefId!, cat.id)}
+                            onClick={() =>
+                              handleChangeCategory(item.originalRefId!, cat.id)
+                            }
                             className="flex items-center gap-2 text-xs"
                           >
                             {categoryIcons[cat.id]}
@@ -546,7 +628,10 @@ export function CharacterReferencePhotos({ character, className }: Props) {
       )}
 
       {/* Lightbox / Modal em Tela Cheia */}
-      <Dialog open={selectedIdx !== null} onOpenChange={(open) => !open && setSelectedIdx(null)}>
+      <Dialog
+        open={selectedIdx !== null}
+        onOpenChange={(open) => !open && setSelectedIdx(null)}
+      >
         <DialogContent className="max-w-4xl p-2 bg-background/95 border-border/80 backdrop-blur-md">
           {selectedImage && (
             <div className="flex flex-col space-y-3">
@@ -555,17 +640,22 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                   <DialogTitle className="text-base font-bold flex items-center gap-2">
                     <span>{selectedImage.name}</span>
                     <span className="text-xs font-normal text-muted-foreground">
-                      ({(selectedIdx ?? 0) + 1} de {currentCategoryItems.length})
+                      ({(selectedIdx ?? 0) + 1} de {currentCategoryItems.length}
+                      )
                     </span>
                   </DialogTitle>
                   <p className="text-xs text-cyan-400 font-medium">
-                    Categoria: {getReferenceCategoryLabel(selectedImage.category)}
+                    Categoria:{" "}
+                    {getReferenceCategoryLabel(selectedImage.category)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 mr-6">
                   <a
                     href={selectedImage.url}
-                    download={selectedImage.name || `referencia-${selectedImage.category}`}
+                    download={
+                      selectedImage.name ||
+                      `referencia-${selectedImage.category}`
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground rounded-md px-2 py-1 hover:bg-muted transition-colors"
@@ -581,12 +671,26 @@ export function CharacterReferencePhotos({ character, className }: Props) {
                   <div className="flex flex-col items-center justify-center p-8 text-center text-white space-y-4">
                     <FileText className="h-16 w-16 text-primary" />
                     <div>
-                      <h4 className="text-lg font-bold">{selectedImage.name}</h4>
-                      <p className="text-xs text-muted-foreground mt-1">Este arquivo é um documento PDF técnico.</p>
+                      <h4 className="text-lg font-bold">
+                        {selectedImage.name}
+                      </h4>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Este arquivo é um documento PDF técnico.
+                      </p>
                     </div>
-                    <Button asChild variant="outline" className="text-white border-white/20">
-                      <a href={selectedImage.url} target="_blank" rel="noreferrer" download>
-                        <Download className="h-4 w-4 mr-1.5" /> Baixar ou Visualizar PDF
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="text-white border-white/20"
+                    >
+                      <a
+                        href={selectedImage.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        download
+                      >
+                        <Download className="h-4 w-4 mr-1.5" /> Baixar ou
+                        Visualizar PDF
                       </a>
                     </Button>
                   </div>

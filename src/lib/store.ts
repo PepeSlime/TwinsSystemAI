@@ -1,6 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Json, TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
+import type {
+  Json,
+  TablesInsert,
+  TablesUpdate,
+} from "@/integrations/supabase/types";
 
 import { DEFAULT_SETTINGS, type Settings } from "./scale";
 import { type CharacterRarity } from "./rarity";
@@ -8,7 +12,8 @@ import { type CharacterRarity } from "./rarity";
 export type { CharacterRarity };
 export type Status = "modeling" | "done";
 export type CharacterType = "hero" | "enemy";
-export type ReferenceCategory = "model_sheet" | "character" | "summon" | "weapon";
+export type ReferenceCategory =
+  "model_sheet" | "character" | "summon" | "weapon";
 
 export interface CharacterReferenceImage {
   id: string;
@@ -45,6 +50,13 @@ export interface Character {
   model_sheet_url: string | null;
   model_sheet_name: string | null;
   model_sheet_type: string | null;
+  evo_image_url?: string | null | undefined;
+  evo_model_sheet_url?: string | null | undefined;
+  evo_model_sheet_name?: string | null | undefined;
+  evo_model_sheet_type?: string | null | undefined;
+  evo_reference_images?: CharacterReferenceImage[] | undefined;
+  evo_input_materials?: string | null | undefined;
+  evo_part_hints?: string | null | undefined;
   classes?: string[] | undefined;
   reference_images?: CharacterReferenceImage[] | undefined;
   has_summon?: boolean | undefined;
@@ -60,8 +72,6 @@ export interface Character {
   completed_at: string | null;
   created_at: string;
 }
-
-
 
 const LEGACY_KEY = "r6sm.characters";
 const SK = "r6sm.settings";
@@ -97,31 +107,50 @@ function normalize(r: Record<string, unknown>): Character {
     }));
   }
 
-  if (summons.length === 0 && Boolean(r["has_summon"]) && (r["summon_name"] || r["summon_image_url"] || r["summon_height_m"] || r["summon_model_sheet_url"])) {
-    summons = [{
-      id: "legacy-1",
-      name: (r["summon_name"] as string) || "Invocação 1",
-      image_url: (r["summon_image_url"] as string) ?? null,
-      height_m: r["summon_height_m"] == null ? null : Number(r["summon_height_m"]),
-      scale: r["summon_scale"] == null ? null : Number(r["summon_scale"]),
-      model_sheet_url: (r["summon_model_sheet_url"] as string) ?? null,
-      model_sheet_name: (r["summon_model_sheet_name"] as string) ?? null,
-      model_sheet_type: (r["summon_model_sheet_type"] as string) ?? null,
-    }];
+  if (
+    summons.length === 0 &&
+    Boolean(r["has_summon"]) &&
+    (r["summon_name"] ||
+      r["summon_image_url"] ||
+      r["summon_height_m"] ||
+      r["summon_model_sheet_url"])
+  ) {
+    summons = [
+      {
+        id: "legacy-1",
+        name: (r["summon_name"] as string) || "Invocação 1",
+        image_url: (r["summon_image_url"] as string) ?? null,
+        height_m:
+          r["summon_height_m"] == null ? null : Number(r["summon_height_m"]),
+        scale: r["summon_scale"] == null ? null : Number(r["summon_scale"]),
+        model_sheet_url: (r["summon_model_sheet_url"] as string) ?? null,
+        model_sheet_name: (r["summon_model_sheet_name"] as string) ?? null,
+        model_sheet_type: (r["summon_model_sheet_type"] as string) ?? null,
+      },
+    ];
   }
 
-  let reference_images: CharacterReferenceImage[] = [];
-  if (Array.isArray(r["reference_images"])) {
-    reference_images = (r["reference_images"] as Record<string, unknown>[])
-      .map((img, idx) => ({
-        id: String(img["id"] || `ref-${idx}`),
-        url: String(img["url"] || ""),
-        name: img["name"] ? String(img["name"]) : null,
-        category: (img["category"] as ReferenceCategory) || "character",
-        created_at: img["created_at"] ? String(img["created_at"]) : undefined,
-      }))
-      .filter((img) => Boolean(img.url));
-  }
+  const normalizeReferenceImages = (
+    value: unknown,
+  ): CharacterReferenceImage[] =>
+    Array.isArray(value)
+      ? (value as Record<string, unknown>[])
+          .map((img, idx) => ({
+            id: String(img["id"] || `ref-${idx}`),
+            url: String(img["url"] || ""),
+            name: img["name"] ? String(img["name"]) : null,
+            category: (img["category"] as ReferenceCategory) || "character",
+            created_at: img["created_at"]
+              ? String(img["created_at"])
+              : undefined,
+          }))
+          .filter((img) => Boolean(img.url))
+      : [];
+
+  const reference_images = normalizeReferenceImages(r["reference_images"]);
+  const evo_reference_images = normalizeReferenceImages(
+    r["evo_reference_images"],
+  );
 
   let classes: string[] = [];
   if (Array.isArray(r["classes"])) {
@@ -129,34 +158,60 @@ function normalize(r: Record<string, unknown>): Character {
   }
 
   const rawType = String(r["character_type"] || "").toLowerCase();
-  const character_type: CharacterType = rawType === "enemy" || rawType === "inimigo" ? "enemy" : "hero";
+  const character_type: CharacterType =
+    rawType === "enemy" || rawType === "inimigo" ? "enemy" : "hero";
 
   return {
     ...(r as unknown as Character),
     character_type,
     universe: (r["universe"] as string) ?? null,
-    rarity: ((r["rarity"] as CharacterRarity) || "raro"),
+    rarity: (r["rarity"] as CharacterRarity) || "raro",
     evo_enabled: Boolean(r["evo_enabled"]),
     height_m: r["height_m"] == null ? null : Number(r["height_m"]),
     scale: r["scale"] == null ? null : Number(r["scale"]),
     classes,
     reference_images,
+    evo_image_url: (r["evo_image_url"] as string) ?? null,
+    evo_model_sheet_url: (r["evo_model_sheet_url"] as string) ?? null,
+    evo_model_sheet_name: (r["evo_model_sheet_name"] as string) ?? null,
+    evo_model_sheet_type: (r["evo_model_sheet_type"] as string) ?? null,
+    evo_reference_images,
+    evo_input_materials: (r["evo_input_materials"] as string) ?? null,
+    evo_part_hints: (r["evo_part_hints"] as string) ?? null,
     has_summon: Boolean(r["has_summon"]),
     summons,
     summon_name: (r["summon_name"] as string) ?? summons[0]?.name ?? null,
-    summon_image_url: (r["summon_image_url"] as string) ?? summons[0]?.image_url ?? null,
-    summon_height_m: r["summon_height_m"] == null ? (summons[0]?.height_m ?? null) : Number(r["summon_height_m"]),
-    summon_scale: r["summon_scale"] == null ? (summons[0]?.scale ?? null) : Number(r["summon_scale"]),
-    summon_model_sheet_url: (r["summon_model_sheet_url"] as string) ?? summons[0]?.model_sheet_url ?? null,
-    summon_model_sheet_name: (r["summon_model_sheet_name"] as string) ?? summons[0]?.model_sheet_name ?? null,
-    summon_model_sheet_type: (r["summon_model_sheet_type"] as string) ?? summons[0]?.model_sheet_type ?? null,
+    summon_image_url:
+      (r["summon_image_url"] as string) ?? summons[0]?.image_url ?? null,
+    summon_height_m:
+      r["summon_height_m"] == null
+        ? (summons[0]?.height_m ?? null)
+        : Number(r["summon_height_m"]),
+    summon_scale:
+      r["summon_scale"] == null
+        ? (summons[0]?.scale ?? null)
+        : Number(r["summon_scale"]),
+    summon_model_sheet_url:
+      (r["summon_model_sheet_url"] as string) ??
+      summons[0]?.model_sheet_url ??
+      null,
+    summon_model_sheet_name:
+      (r["summon_model_sheet_name"] as string) ??
+      summons[0]?.model_sheet_name ??
+      null,
+    summon_model_sheet_type:
+      (r["summon_model_sheet_type"] as string) ??
+      summons[0]?.model_sheet_type ??
+      null,
     status: r["status"] === "done" ? "done" : "modeling",
   };
 }
 
-
 async function refresh() {
-  const { data, error } = await supabase.from("characters").select("*").order("created_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("characters")
+    .select("*")
+    .order("created_at", { ascending: false });
   if (error) {
     console.error(error);
     return;
@@ -185,30 +240,51 @@ function start() {
   migrateLegacy().then(refresh);
   supabase
     .channel(`characters-${Math.random().toString(36).slice(2)}`)
-    .on("postgres_changes", { event: "*", schema: "public", table: "characters" }, () => refresh())
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "characters" },
+      () => refresh(),
+    )
     .subscribe();
 }
 
 export function useCharacters() {
   useEffect(start, []);
-  return useSyncExternalStore(subscribe, () => chars, () => chars);
+  return useSyncExternalStore(
+    subscribe,
+    () => chars,
+    () => chars,
+  );
 }
 export function useCharactersLoaded() {
   useEffect(start, []);
-  return useSyncExternalStore(subscribe, () => loaded, () => false);
+  return useSyncExternalStore(
+    subscribe,
+    () => loaded,
+    () => false,
+  );
 }
 export function useCharacter(id: string) {
   return useCharacters().find((c) => c.id === id);
 }
 
-async function uploadIfDataUrl(url: string | null, id: string, kind: string): Promise<string | null> {
+async function uploadIfDataUrl(
+  url: string | null,
+  id: string,
+  kind: string,
+): Promise<string | null> {
   if (!url || !url.startsWith("data:")) return url;
   const blob = await (await fetch(url)).blob();
-  const ext = blob.type === "application/pdf" ? "pdf" : (blob.type.split("/")[1] || "bin");
+  const ext =
+    blob.type === "application/pdf" ? "pdf" : blob.type.split("/")[1] || "bin";
   const path = `${id}/${kind}-${Date.now()}.${ext}`;
-  const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, upsert: true });
+  const up = await supabase.storage
+    .from(BUCKET)
+    .upload(path, blob, { contentType: blob.type, upsert: true });
   if (up.error) throw new Error("Falha ao enviar arquivo: " + up.error.message);
-  const signed = await supabase.storage.from(BUCKET).createSignedUrl(path, TEN_YEARS);
+  const signed = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(path, TEN_YEARS);
   if (signed.error) throw new Error(signed.error.message);
   return signed.data.signedUrl;
 }
@@ -221,10 +297,18 @@ export async function saveCharacter(c: Character) {
         ...s,
         id: summonId,
         name: s.name.trim() || `Invocação ${idx + 1}`,
-        image_url: await uploadIfDataUrl(s.image_url, c.id, `summon-${summonId}-image`),
-        model_sheet_url: await uploadIfDataUrl(s.model_sheet_url, c.id, `summon-${summonId}-sheet`),
+        image_url: await uploadIfDataUrl(
+          s.image_url,
+          c.id,
+          `summon-${summonId}-image`,
+        ),
+        model_sheet_url: await uploadIfDataUrl(
+          s.model_sheet_url,
+          c.id,
+          `summon-${summonId}-sheet`,
+        ),
       };
-    })
+    }),
   );
 
   const processedRefImages: CharacterReferenceImage[] = await Promise.all(
@@ -238,7 +322,25 @@ export async function saveCharacter(c: Character) {
         category: ref.category || "character",
         created_at: ref.created_at ?? new Date().toISOString(),
       };
-    })
+    }),
+  );
+
+  const processedEvoRefImages: CharacterReferenceImage[] = await Promise.all(
+    (c.evo_reference_images ?? []).map(async (ref, idx) => {
+      const refId = ref.id || crypto.randomUUID();
+      const uploadedUrl = await uploadIfDataUrl(
+        ref.url,
+        c.id,
+        `evo-ref-${refId}`,
+      );
+      return {
+        id: refId,
+        url: uploadedUrl || ref.url,
+        name: ref.name ?? null,
+        category: ref.category || "character",
+        created_at: ref.created_at ?? new Date().toISOString(),
+      };
+    }),
   );
 
   const firstSummon = processedSummons[0] ?? null;
@@ -261,6 +363,21 @@ export async function saveCharacter(c: Character) {
     model_sheet_name: c.model_sheet_name,
     model_sheet_type: c.model_sheet_type,
     reference_images: processedRefImages as unknown as Json,
+    evo_image_url: await uploadIfDataUrl(
+      c.evo_image_url ?? null,
+      c.id,
+      "evo-image",
+    ),
+    evo_model_sheet_url: await uploadIfDataUrl(
+      c.evo_model_sheet_url ?? null,
+      c.id,
+      "evo-sheet",
+    ),
+    evo_model_sheet_name: c.evo_model_sheet_name ?? null,
+    evo_model_sheet_type: c.evo_model_sheet_type ?? null,
+    evo_reference_images: processedEvoRefImages as unknown as Json,
+    evo_input_materials: c.evo_input_materials ?? null,
+    evo_part_hints: c.evo_part_hints ?? null,
     has_summon: Boolean(c.has_summon),
     summons: processedSummons as unknown as Json,
     summon_name: firstSummon?.name ?? null,
@@ -281,7 +398,12 @@ export async function saveCharacter(c: Character) {
 
 export async function addCharacterReferenceImages(
   characterId: string,
-  newImages: { url: string; name?: string | null; category?: ReferenceCategory }[]
+  newImages: {
+    url: string;
+    name?: string | null;
+    category?: ReferenceCategory;
+  }[],
+  form: "unevo" | "evo" = "unevo",
 ) {
   const current = chars.find((x) => x.id === characterId);
   if (!current) throw new Error("Personagem não encontrado.");
@@ -289,7 +411,11 @@ export async function addCharacterReferenceImages(
   const uploadedList: CharacterReferenceImage[] = await Promise.all(
     newImages.map(async (item) => {
       const id = crypto.randomUUID();
-      const uploadedUrl = await uploadIfDataUrl(item.url, characterId, `ref-${id}`);
+      const uploadedUrl = await uploadIfDataUrl(
+        item.url,
+        characterId,
+        `${form === "evo" ? "evo-" : ""}ref-${id}`,
+      );
       return {
         id,
         url: uploadedUrl || item.url,
@@ -297,22 +423,52 @@ export async function addCharacterReferenceImages(
         category: item.category ?? "character",
         created_at: new Date().toISOString(),
       };
-    })
+    }),
   );
 
-  const updatedImages = [...(current.reference_images ?? []), ...uploadedList];
-  await updateCharacter(characterId, { reference_images: updatedImages });
+  const updatedImages = [
+    ...(form === "evo"
+      ? (current.evo_reference_images ?? [])
+      : (current.reference_images ?? [])),
+    ...uploadedList,
+  ];
+  await updateCharacter(
+    characterId,
+    form === "evo"
+      ? { evo_reference_images: updatedImages }
+      : { reference_images: updatedImages },
+  );
   return updatedImages;
 }
 
-export async function deleteCharacterReferenceImage(characterId: string, imageId: string) {
+export async function deleteCharacterReferenceImage(
+  characterId: string,
+  imageId: string,
+  form: "unevo" | "evo" = "unevo",
+) {
   const current = chars.find((x) => x.id === characterId);
   if (!current) throw new Error("Personagem não encontrado.");
-  const updatedImages = (current.reference_images ?? []).filter((img) => img.id !== imageId);
-  await updateCharacter(characterId, { reference_images: updatedImages });
+  const currentImages =
+    form === "evo"
+      ? (current.evo_reference_images ?? [])
+      : (current.reference_images ?? []);
+  const updatedImages = currentImages.filter((img) => img.id !== imageId);
+  await updateCharacter(
+    characterId,
+    form === "evo"
+      ? { evo_reference_images: updatedImages }
+      : { reference_images: updatedImages },
+  );
   return updatedImages;
 }
 
+export async function uploadCharacterAsset(
+  dataUrl: string | null,
+  characterId: string,
+  kind: string,
+) {
+  return uploadIfDataUrl(dataUrl, characterId, kind);
+}
 
 export async function updateCharacter(id: string, patch: Partial<Character>) {
   chars = chars.map((x) => (x.id === id ? { ...x, ...patch } : x));
@@ -320,7 +476,11 @@ export async function updateCharacter(id: string, patch: Partial<Character>) {
   const dbPatch: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(patch)) {
     if (val !== undefined) {
-      if (key === "reference_images" || key === "summons") {
+      if (
+        key === "reference_images" ||
+        key === "evo_reference_images" ||
+        key === "summons"
+      ) {
         dbPatch[key] = val as unknown as Json;
       } else if (key === "evo_enabled") {
         dbPatch[key] = Boolean(val);
@@ -329,7 +489,10 @@ export async function updateCharacter(id: string, patch: Partial<Character>) {
       }
     }
   }
-  const { error } = await supabase.from("characters").update(dbPatch as TablesUpdate<"characters">).eq("id", id);
+  const { error } = await supabase
+    .from("characters")
+    .update(dbPatch as TablesUpdate<"characters">)
+    .eq("id", id);
   if (error) {
     console.error(error);
     await refresh();
@@ -337,21 +500,24 @@ export async function updateCharacter(id: string, patch: Partial<Character>) {
   }
 }
 
-
-
-
 export async function deleteCharacter(id: string) {
   chars = chars.filter((x) => x.id !== id);
   emit();
   await supabase.from("characters").delete().eq("id", id);
   const { data } = await supabase.storage.from(BUCKET).list(id);
-  if (data?.length) await supabase.storage.from(BUCKET).remove(data.map((f) => `${id}/${f.name}`));
+  if (data?.length)
+    await supabase.storage
+      .from(BUCKET)
+      .remove(data.map((f) => `${id}/${f.name}`));
 }
 
 function readSettings(): Settings {
   if (settingsCache) return settingsCache;
   try {
-    settingsCache = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SK) || "{}") };
+    settingsCache = {
+      ...DEFAULT_SETTINGS,
+      ...JSON.parse(localStorage.getItem(SK) || "{}"),
+    };
   } catch {
     settingsCache = DEFAULT_SETTINGS;
   }

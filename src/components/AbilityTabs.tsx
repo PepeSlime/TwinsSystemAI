@@ -26,11 +26,20 @@ import {
 import { enqueueJob } from "@/lib/jobs-store";
 import { updateCharacter, type Character } from "@/lib/store";
 
-export function AbilityTabs({ character }: { character: Character }) {
+export function AbilityTabs({
+  character,
+  formScope,
+}: {
+  character: Character;
+  formScope?: SlotForm;
+}) {
   const [universe, setUniverse] = useState(character.universe ?? "");
   const [evoEnabled, setEvoEnabled] = useState(Boolean(character.evo_enabled));
-  const [activeFormTab, setActiveFormTab] = useState<SlotForm>("unevo");
+  const [activeFormTab, setActiveFormTab] = useState<SlotForm>(
+    formScope ?? "unevo",
+  );
   const [savingChar, setSavingChar] = useState(false);
+  const activeForm = formScope ?? activeFormTab;
 
   const { slots, loading } = useAbilitySlots(character.id);
 
@@ -38,6 +47,10 @@ export function AbilityTabs({ character }: { character: Character }) {
     setUniverse(character.universe ?? "");
     setEvoEnabled(Boolean(character.evo_enabled));
   }, [character.universe, character.evo_enabled]);
+
+  useEffect(() => {
+    if (formScope) setActiveFormTab(formScope);
+  }, [formScope]);
 
   // Inicializa slots padrão para a forma ativa se estiver vazia
   useEffect(() => {
@@ -59,7 +72,9 @@ export function AbilityTabs({ character }: { character: Character }) {
     if (universe === (character.universe ?? "")) return;
     setSavingChar(true);
     try {
-      await updateCharacter(character.id, { universe: universe.trim() || null });
+      await updateCharacter(character.id, {
+        universe: universe.trim() || null,
+      });
       toast.success("Universo atualizado!");
     } catch {
       toast.error("Erro ao atualizar universo.");
@@ -85,7 +100,9 @@ export function AbilityTabs({ character }: { character: Character }) {
   };
 
   const handleAddSkill = async (form: SlotForm) => {
-    const currentSkills = slots.filter((s) => s.form === form && s.slot_type === "skill");
+    const currentSkills = slots.filter(
+      (s) => s.form === form && s.slot_type === "skill",
+    );
     try {
       await addSkillSlot(character.id, form, currentSkills.length);
       toast.success("Nova habilidade adicionada!");
@@ -140,7 +157,9 @@ export function AbilityTabs({ character }: { character: Character }) {
         {/* Ultimate / Transformação */}
         <div className="space-y-2">
           <h3 className="text-base font-bold text-amber-400 flex items-center gap-2">
-            <span>{form === "evo" ? "Transformação / Ultimate Evo" : "Ultimate"}</span>
+            <span>
+              {form === "evo" ? "Transformação / Ultimate Evo" : "Ultimate"}
+            </span>
           </h3>
           {ultimateSlot && <AbilitySlotCard slot={ultimateSlot} />}
         </div>
@@ -152,39 +171,53 @@ export function AbilityTabs({ character }: { character: Character }) {
     <div className="space-y-6">
       {/* Top Bar: Universo e Switch Evo */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
-        <div className="flex flex-1 flex-wrap items-center gap-4 min-w-[280px]">
-          <div className="space-y-1 flex-1">
-            <Label htmlFor="universe-input" className="text-xs font-semibold flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5 text-primary" /> Universo / Obra de Origem
-            </Label>
-            <Input
-              id="universe-input"
-              value={universe}
-              onChange={(e) => setUniverse(e.target.value)}
-              onBlur={handleUniverseBlur}
-              placeholder="Ex.: Bleach, One Piece, Jujutsu Kaisen"
-              className="h-8 text-sm"
-            />
-          </div>
-
-          <div className="flex items-center gap-3 border-l border-border pl-4">
-            <div className="space-y-0.5">
-              <Label htmlFor="evo-toggle" className="text-xs font-semibold cursor-pointer">
-                Forma Evoluída (Evo)
+        {formScope !== "evo" && (
+          <div className="flex flex-1 flex-wrap items-center gap-4 min-w-[280px]">
+            <div className="space-y-1 flex-1">
+              <Label
+                htmlFor="universe-input"
+                className="text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Globe className="h-3.5 w-3.5 text-primary" /> Universo / Obra
+                de Origem
               </Label>
-              <p className="text-[11px] text-muted-foreground">Adiciona aba para a forma avançada</p>
+              <Input
+                id="universe-input"
+                value={universe}
+                onChange={(e) => setUniverse(e.target.value)}
+                onBlur={handleUniverseBlur}
+                placeholder="Ex.: Bleach, One Piece, Jujutsu Kaisen"
+                className="h-8 text-sm"
+              />
             </div>
-            <Switch
-              id="evo-toggle"
-              checked={evoEnabled}
-              onCheckedChange={handleEvoToggle}
-            />
+
+            <div className="flex items-center gap-3 border-l border-border pl-4">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="evo-toggle"
+                  className="text-xs font-semibold cursor-pointer"
+                >
+                  Forma Evoluída (Evo)
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Adiciona aba para a forma avançada
+                </p>
+              </div>
+              <Switch
+                id="evo-toggle"
+                checked={evoEnabled}
+                onCheckedChange={handleEvoToggle}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Botões Globais de Ação */}
         <div className="flex items-center gap-2">
-          <ScheduleDialog characterId={character.id} characterName={character.name} />
+          <ScheduleDialog
+            characterId={character.id}
+            characterName={character.name}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -193,15 +226,18 @@ export function AbilityTabs({ character }: { character: Character }) {
                 await enqueueJob({
                   type: "scrape",
                   character_id: character.id,
-                  scope: { form: activeFormTab },
+                  scope: { form: activeForm },
                 });
-                toast.success(`Buscando referências para a forma ${activeFormTab === "evo" ? "Evo" : "Unevo"}...`);
+                toast.success(
+                  `Buscando referências para a forma ${activeForm === "evo" ? "Evo" : "Unevo"}...`,
+                );
               } catch (err: unknown) {
                 toast.error((err as Error).message);
               }
             }}
           >
-            <Search className="mr-1.5 h-3.5 w-3.5 text-primary" /> Buscar Referências da Forma
+            <Search className="mr-1.5 h-3.5 w-3.5 text-primary" /> Buscar
+            Referências da Forma
           </Button>
           <Button
             size="sm"
@@ -210,15 +246,18 @@ export function AbilityTabs({ character }: { character: Character }) {
                 await enqueueJob({
                   type: "suggest",
                   character_id: character.id,
-                  scope: { form: activeFormTab },
+                  scope: { form: activeForm },
                 });
-                toast.success(`Gerando sugestões para a forma ${activeFormTab === "evo" ? "Evo" : "Unevo"}...`);
+                toast.success(
+                  `Gerando sugestões para a forma ${activeForm === "evo" ? "Evo" : "Unevo"}...`,
+                );
               } catch (err: unknown) {
                 toast.error((err as Error).message);
               }
             }}
           >
-            <Sparkles className="mr-1.5 h-3.5 w-3.5 text-amber-400" /> Gerar Sugestões da Forma
+            <Sparkles className="mr-1.5 h-3.5 w-3.5 text-amber-400" /> Gerar
+            Sugestões da Forma
           </Button>
         </div>
       </div>
@@ -228,6 +267,8 @@ export function AbilityTabs({ character }: { character: Character }) {
         <div className="flex justify-center py-16 text-muted-foreground">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
+      ) : formScope ? (
+        renderSlots(formScope)
       ) : (
         <Tabs
           value={activeFormTab}
@@ -252,14 +293,10 @@ export function AbilityTabs({ character }: { character: Character }) {
             )}
           </TabsList>
 
-          <TabsContent value="unevo">
-            {renderSlots("unevo")}
-          </TabsContent>
+          <TabsContent value="unevo">{renderSlots("unevo")}</TabsContent>
 
           {evoEnabled && (
-            <TabsContent value="evo">
-              {renderSlots("evo")}
-            </TabsContent>
+            <TabsContent value="evo">{renderSlots("evo")}</TabsContent>
           )}
         </Tabs>
       )}
